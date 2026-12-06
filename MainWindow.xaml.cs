@@ -376,9 +376,12 @@ public partial class MainWindow : Window
             Margin = margin
         };
 
-        var grid = new Grid();
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var root = new StackPanel();
+
+        // Row 1: status dot + node name + network speed / offline badge
+        var topRow = new Grid();
+        topRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        topRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
         var left = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         left.Children.Add(new Ellipse
@@ -393,25 +396,32 @@ public partial class MainWindow : Window
         {
             Text = ShortName(node.Name),
             Foreground = BrushText,
-            FontSize = 12.5,
+            FontSize = 12,
             FontWeight = FontWeights.SemiBold,
+            TextTrimming = TextTrimming.CharacterEllipsis,
             VerticalAlignment = VerticalAlignment.Center
         });
-        grid.Children.Add(left);
+        topRow.Children.Add(left);
 
         var right = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         if (node.IsOnline)
         {
-            right.Children.Add(MakeCompactPill("CPU", $"{node.CpuPercent:0}%", UsageBrush(node.CpuPercent, BrushGreen)));
-            right.Children.Add(MakeCompactPill("RAM", $"{node.MemPercent:0}%", UsageBrush(node.MemPercent, BrushBlue)));
             right.Children.Add(new TextBlock
             {
-                Text = $"↓{KomariClient.FormatSpeed(node.NetDownBps)}",
-                Foreground = BrushMuted,
+                Text = $"▲{KomariClient.FormatSpeed(node.NetUpBps)}",
+                Foreground = BrushGreen,
                 FontFamily = MonoFont,
-                FontSize = 10.5,
+                FontSize = 10,
                 VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(6, 0, 0, 0)
+                Margin = new Thickness(6, 0, 6, 0)
+            });
+            right.Children.Add(new TextBlock
+            {
+                Text = $"▼{KomariClient.FormatSpeed(node.NetDownBps)}",
+                Foreground = BrushBlue,
+                FontFamily = MonoFont,
+                FontSize = 10,
+                VerticalAlignment = VerticalAlignment.Center
             });
         }
         else
@@ -420,42 +430,94 @@ public partial class MainWindow : Window
             {
                 Text = "离线",
                 Foreground = BrushRed,
-                FontSize = 11.5,
+                FontSize = 11,
                 FontWeight = FontWeights.Medium
             });
         }
         Grid.SetColumn(right, 1);
-        grid.Children.Add(right);
+        topRow.Children.Add(right);
+        root.Children.Add(topRow);
 
-        border.Child = grid;
+        // Row 2: CPU / RAM / DISK compact metrics with mini progress bars
+        if (node.IsOnline)
+        {
+            var metricsGrid = new Grid { Margin = new Thickness(0, 6, 0, 0) };
+            metricsGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            metricsGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(8) });
+            metricsGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            metricsGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(8) });
+            metricsGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+            var cpuCell = MakeCompactMetricCell("CPU", node.CpuPercent, UsageBrush(node.CpuPercent, BrushGreen));
+            Grid.SetColumn(cpuCell, 0);
+            metricsGrid.Children.Add(cpuCell);
+
+            var ramCell = MakeCompactMetricCell("RAM", node.MemPercent, UsageBrush(node.MemPercent, BrushBlue));
+            Grid.SetColumn(ramCell, 2);
+            metricsGrid.Children.Add(ramCell);
+
+            var diskCell = MakeCompactMetricCell("DISK", node.DiskPercent, UsageBrush(node.DiskPercent, BrushPurple));
+            Grid.SetColumn(diskCell, 4);
+            metricsGrid.Children.Add(diskCell);
+
+            root.Children.Add(metricsGrid);
+        }
+
+        border.Child = root;
         return border;
     }
 
-    private UIElement MakeCompactPill(string label, string value, MediaBrush valueBrush)
+    private UIElement MakeCompactMetricCell(string label, double percent, MediaBrush fillBrush)
     {
-        var sp = new StackPanel
+        var panel = new StackPanel();
+        var header = new Grid { Margin = new Thickness(0, 0, 0, 3) };
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+        header.Children.Add(new TextBlock
         {
-            Orientation = System.Windows.Controls.Orientation.Horizontal,
-            Margin = new Thickness(6, 0, 0, 0),
-            VerticalAlignment = VerticalAlignment.Center
-        };
-        sp.Children.Add(new TextBlock
-        {
-            Text = label + " ",
+            Text = label,
             Foreground = BrushSubtle,
-            FontSize = 10,
+            FontSize = 9.5,
+            FontWeight = FontWeights.Medium,
             VerticalAlignment = VerticalAlignment.Center
         });
-        sp.Children.Add(new TextBlock
+        var val = new TextBlock
         {
-            Text = value,
-            Foreground = valueBrush,
+            Text = $"{percent:0}%",
+            Foreground = fillBrush,
             FontFamily = MonoFont,
-            FontSize = 11,
+            FontSize = 10.5,
             FontWeight = FontWeights.SemiBold,
             VerticalAlignment = VerticalAlignment.Center
+        };
+        Grid.SetColumn(val, 1);
+        header.Children.Add(val);
+        panel.Children.Add(header);
+
+        double clamped = Math.Clamp(percent, 0, 100);
+        var bar = new Grid { Height = 3 };
+        bar.Children.Add(new Border
+        {
+            Background = BrushTrack,
+            CornerRadius = new CornerRadius(1.5)
         });
-        return sp;
+        if (clamped > 0.2)
+        {
+            var inner = new Grid();
+            inner.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(clamped, GridUnitType.Star) });
+            inner.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(100 - clamped, GridUnitType.Star) });
+            var fill = new Border
+            {
+                Background = fillBrush,
+                CornerRadius = new CornerRadius(1.5)
+            };
+            Grid.SetColumn(fill, 0);
+            inner.Children.Add(fill);
+            bar.Children.Add(inner);
+        }
+        panel.Children.Add(bar);
+        return panel;
     }
 
     private UIElement BuildDetailedCard(NodeSnapshot node, Thickness margin)
