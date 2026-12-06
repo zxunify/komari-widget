@@ -7,10 +7,10 @@
 - 一键切换**始终置顶**、**紧凑 / 详细模式**、**打开 Komari Web 面板**
 - 系统托盘常驻图标（随在线状态变色），收起到托盘时默认暂停轮询以节省资源
 - 支持开机自启（右键菜单勾选）与单实例唤醒
-- `.NET 8` 原生单文件发布，无第三方依赖
+- `.NET 10` 原生单文件发布，无第三方依赖
 
 ## 快速构建
-环境要求：Windows 10/11 + [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)
+环境要求：Windows 10/11 + [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)
 
 ```powershell
 dotnet publish KomariWidget.csproj -c Release -o dist
